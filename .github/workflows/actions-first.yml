@@ -21,5 +21,14 @@ jobs:
       - name: Check .NET Version
         run: dotnet --version
 
+      - name: Show Runner Information
+        run: |
+          echo "Operating System: $RUNNER_OS"
+          echo "Runner Name: $RUNNER_NAME"
+          echo "Workspace: $GITHUB_WORKSPACE"
+          echo "Current User: $(whoami)"
+          echo "Hostname: $(hostname)"
+          echo "Current Directory: $(pwd)"
+
       - name: Build eShopOnWeb
         run: dotnet build eShopOnWeb.slnx --configuration Release
