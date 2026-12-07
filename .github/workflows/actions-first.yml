@@ -11,10 +11,15 @@ jobs:
 
     steps:
       - name: Download Source Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Show Project Files
-        run: ls -la
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
 
-      - name: Say Hello
-        run: echo "Hello from GitHub Actions!"
+      - name: Check .NET Version
+        run: dotnet --version
+
+      - name: Build eShopOnWeb
+        run: dotnet build eShopOnWeb.slnx --configuration Release
