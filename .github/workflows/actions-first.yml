@@ -8,6 +8,9 @@ on:
 jobs:
   first-job:
     runs-on: ubuntu-latest
+    permissions:
+       contents: read
+       packages: write
 
     steps:
       - name: Download Source Code
@@ -38,3 +41,16 @@ jobs:
 
       - name: Show Docker Images
         run: docker images
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag Docker Image
+        run: docker tag eshopweb:ci ghcr.io/shrikov/eshopweb:devops-docker
+
+      - name: Push Docker Image
+        run: docker push ghcr.io/shrikov/eshopweb:devops-docker
