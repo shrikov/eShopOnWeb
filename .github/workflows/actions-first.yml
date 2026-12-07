@@ -40,6 +40,8 @@ jobs:
         run: pwsh tests/EndToEndTests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
 
       - name: Run Tests
+        env:
+          UseOnlyInMemoryDatabase: "true"
         run: dotnet test eShopOnWeb.slnx --configuration Release --no-build
 
       - name: Build Docker Image
