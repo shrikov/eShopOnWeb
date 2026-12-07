@@ -32,3 +32,9 @@ jobs:
 
       - name: Build eShopOnWeb
         run: dotnet build eShopOnWeb.slnx --configuration Release
+
+      - name: Build Docker Image
+        run: docker build -t eshopweb:ci -f docker/Web.Dockerfile .
+
+      - name: Show Docker Images
+        run: docker images
