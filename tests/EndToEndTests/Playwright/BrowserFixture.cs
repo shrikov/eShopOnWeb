@@ -110,7 +110,7 @@ public sealed class BrowserFixture : IAsyncLifetime
         var startInfo = new ProcessStartInfo
         {
             FileName = "dotnet",
-            Arguments = $"run --no-build --project \"{webProject}\"",
+            Arguments = $"run --no-build --configuration Release --project \"{webProject}\"",
             WorkingDirectory = solutionRoot,
             UseShellExecute = false,
             RedirectStandardOutput = true,
