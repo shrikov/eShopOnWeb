@@ -1,0 +1,11 @@
+services:
+  eshopweb:
+    image: eshopweb:v1
+    ports:
+      - 8081:8080
+    restart: unless-stopped
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Docker 
+      - UseOnlyInMemoryDatabase=true 
+      - Aspire__Seq__DisableHealthChecks=true
+

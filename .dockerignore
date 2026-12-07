@@ -1,9 +1,32 @@
-.dockerignore
-.env
+# Git
 .git
 .gitignore
+
+# .NET Build Outputs
+**/bin
+**/obj
+
+# Tests
+tests
+
+# Documentation
+docs
+
+# IDE
 .vs
 .vscode
-*/bin
-*/obj
-**/.toolstarget
+.idea
+
+# Node.js
+**/node_modules
+
+# Logs
+*.log
+
+# Secrets
+.env
+.env.*
+
+# Test Results
+**/TestResults
+**/coverage
