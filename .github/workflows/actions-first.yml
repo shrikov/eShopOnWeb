@@ -36,11 +36,14 @@ jobs:
       - name: Build eShopOnWeb
         run: dotnet build eShopOnWeb.slnx --configuration Release
 
+      - name: Install Playwright Chromium
+        run: pwsh tests/EndToEndTests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+
+      - name: Run Tests
+        run: dotnet test eShopOnWeb.slnx --configuration Release --no-build
+
       - name: Build Docker Image
         run: docker build -t eshopweb:ci -f docker/Web.Dockerfile .
-
-      - name: Run Unit Tests
-        run: dotnet test eShopOnWeb.slnx --configuration Release --no-build
 
       - name: Show Docker Images
         run: docker images
