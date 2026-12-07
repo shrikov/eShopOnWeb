@@ -39,6 +39,9 @@ jobs:
       - name: Build Docker Image
         run: docker build -t eshopweb:ci -f docker/Web.Dockerfile .
 
+      - name: Run Unit Tests
+        run: dotnet test eShopOnWeb.slnx --configuration Release --no-build
+
       - name: Show Docker Images
         run: docker images
 
