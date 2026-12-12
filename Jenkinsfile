@@ -44,6 +44,8 @@ pipeline {
                             CURRENT_SHA=$(git rev-parse HEAD)
 
                             CI_JSON=$(curl -fsS --max-time 20 \
+			        -H "Authorization: Bearer $GITHUB_API_TOKEN" \
+    				-H "Accept: application/vnd.github+json" \
                                 'https://api.github.com/repos/shrikov/eShopOnWeb/actions/workflows/actions-first.yml/runs?branch=devops%2Fdocker&event=push&per_page=1')
 
                             printf '%s' "$CI_JSON" | python3 -c '
