@@ -30,6 +30,9 @@ pipeline {
     stages {
 
         stage('Check GitHub CI') {
+    	    environment {
+       		 GITHUB_API_TOKEN = credentials('github-api-token')
+            }
             steps {
                 script {
                     env.TARGET_SHA = sh(
