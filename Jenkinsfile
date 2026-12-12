@@ -40,18 +40,30 @@ pipeline {
             }
         }
 
-        stage('Health Check') {
-            steps {
+            stage('Health Check') {
+             steps {
                 sh '''
-                    curl --fail --silent --show-error \
-                        --retry 10 \
-                        --retry-connrefused \
-                        --retry-delay 2 \
-                        --max-time 5 \
-                        -o /dev/null \
-                        "http://127.0.0.1:$APP_PORT/"
+                    for attempt in $(seq 1 15); do
+                        echo "Health check attempt $attempt/15"
 
-                    echo "Application is running successfully"
+                        if HTTP_CODE=$(curl -sS --max-time 5 \
+                            -o /dev/null \
+                            -w "%{http_code}" \
+                            "http://127.0.0.1:$APP_PORT/"); then
+
+                            if [ "$HTTP_CODE" = "200" ]; then
+                                echo "Application is healthy"
+                                exit 0
+                            fi
+                        fi
+
+                        echo "Application is not ready yet"
+                        sleep 3
+                    done
+
+                    echo "Health check failed"
+                    docker logs --tail 30 "$APP_CONTAINER"
+                    exit 1
                 '''
             }
         }
