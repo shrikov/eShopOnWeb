@@ -9,6 +9,11 @@ pipeline {
         buildDiscarder(logRotator(numToKeepStr: '30'))
     }
 
+    triggers {
+    
+	cron('H/5 * * * *')
+    }
+
     parameters {
     
 	booleanParam(
@@ -123,6 +128,8 @@ else:
 
                         NEW_IMAGE="$IMAGE_REPO:$TARGET_SHA"
 
+			STATE_FILE="$HOME/.eshopweb-k8s-last-attempt"
+
 			ROLLOUT_TIMEOUT=300s
 
 			if [ "${TEST_ROLLBACK:-false}" = "true" ]; then
@@ -188,6 +195,20 @@ else:
                             exit 0
 
                         fi
+                        
+			if [ "${TEST_ROLLBACK:-false}" != "true" ]; then
+
+  			  if [ -f "$STATE_FILE" ] &&
+       			  [ "$(cat "$STATE_FILE")" = "$TARGET_SHA" ]; then
+
+     			   echo "Previous deployment attempt requires review"
+			        exit 0
+
+    			  fi
+
+  			  printf '%s\n' "$TARGET_SHA" > "$STATE_FILE"
+
+			fi
 
                         echo "Starting Rolling Update"
 
@@ -201,7 +222,10 @@ else:
     			    --timeout="$ROLLOUT_TIMEOUT" && health_check; then
 
                             echo "Deployment successful"
-
+		             
+			     if [ "${TEST_ROLLBACK:-false}" != "true" ]; then
+  				  rm -f "$STATE_FILE"
+			     fi
                         else
 
                             echo "Deployment failed or timed out"
