@@ -9,6 +9,14 @@ pipeline {
         buildDiscarder(logRotator(numToKeepStr: '30'))
     }
 
+    parameters {
+    
+	booleanParam(
+          name: 'TEST_ROLLBACK',
+          defaultValue: false,
+          description: 'Simulate Kubernetes deployment failure')
+    }
+
     environment {
 
         IMAGE_REPO = 'ghcr.io/shrikov/eshopweb'
@@ -115,6 +123,17 @@ else:
 
                         NEW_IMAGE="$IMAGE_REPO:$TARGET_SHA"
 
+			ROLLOUT_TIMEOUT=300s
+
+			if [ "${TEST_ROLLBACK:-false}" = "true" ]; then
+
+  			    echo "Simulating deployment failure"
+
+			    NEW_IMAGE="$IMAGE_REPO:rollback-test-$BUILD_NUMBER"
+
+  			    ROLLOUT_TIMEOUT=60s
+
+			fi
                         health_check() {
 
                             for attempt in $(seq 1 10); do
@@ -176,10 +195,10 @@ else:
                             "$CONTAINER=$NEW_IMAGE" \
                             -n "$NAMESPACE"
 
-                        if kubectl rollout status \
-                            deployment/$DEPLOYMENT \
-                            -n "$NAMESPACE" \
-                            --timeout=300s && health_check; then
+			if kubectl rollout status \
+   			   deployment/$DEPLOYMENT \
+			    -n "$NAMESPACE" \
+    			    --timeout="$ROLLOUT_TIMEOUT" && health_check; then
 
                             echo "Deployment successful"
 
