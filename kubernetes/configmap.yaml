@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: eshop-config
+  namespace: eshop-dev
+
+data:
+  ASPNETCORE_ENVIRONMENT: "Docker"
+  ASPNETCORE_URLS: "http://+:8080"
+  UseOnlyInMemoryDatabase: "true"
+  Aspire__Seq__DisableHealthChecks: "true"

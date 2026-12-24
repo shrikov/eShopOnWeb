@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: eshopweb
+  namespace: eshop-dev
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: eshopweb
+
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+
+  template:
+    metadata:
+      labels:
+        app: eshopweb
+
+    spec:
+      containers:
+        - name: eshopweb
+
+          image: ghcr.io/shrikov/eshopweb@sha256:ebf55663ccc4aa32454a22cd76ad0d885ddd3417bbfc25292c95f24ce4fb19a4
+
+          ports:
+            - name: http
+              containerPort: 8080
+
+          envFrom:
+            - configMapRef:
+                name: eshop-config
+
+            - secretRef:
+                name: eshop-secret
+
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
