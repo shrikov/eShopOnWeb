@@ -1,0 +1,20 @@
+replicaCount: 1
+
+image:
+  ref: ""
+  pullPolicy: IfNotPresent
+
+containerPort: 8080
+
+service:
+  type: LoadBalancer
+  port: 80
+
+config:
+  ASPNETCORE_ENVIRONMENT: "Docker"
+  ASPNETCORE_URLS: "http://+:8080"
+  Aspire__Seq__DisableHealthChecks: "true"
+  UseOnlyInMemoryDatabase: "true"
+
+secret:
+  name: eshop-secret

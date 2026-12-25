@@ -1,0 +1,284 @@
+pipeline {
+
+    agent {
+        label 'redhat'
+    }
+
+    options {
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '30'))
+    }
+
+    parameters {
+
+        booleanParam(
+            name: 'TEST_ROLLBACK',
+            defaultValue: false,
+            description: 'Simulate Helm deployment failure'
+        )
+    }
+
+    environment {
+
+        IMAGE_REPO = 'ghcr.io/shrikov/eshopweb'
+
+        NAMESPACE = 'eshop-helm'
+
+        RELEASE = 'eshopweb'
+
+        CHART = './helm/eshopweb'
+
+        DEPLOYMENT = 'eshopweb'
+
+        APP_URL = 'http://10.0.0.52'
+    }
+
+    stages {
+
+        stage('Check GitHub CI') {
+
+            environment {
+                GITHUB_API_TOKEN = credentials('github-api-token')
+            }
+
+            steps {
+
+                script {
+
+                    env.TARGET_SHA = sh(
+                        returnStdout: true,
+                        script: '''
+                            set -eu
+                            set +x
+
+                            CURRENT_SHA=$(git rev-parse HEAD)
+
+                            CI_JSON=$(curl -fsS --max-time 30 \
+                                -H "Authorization: Bearer $GITHUB_API_TOKEN" \
+                                -H "Accept: application/vnd.github+json" \
+                                "https://api.github.com/repos/shrikov/eShopOnWeb/actions/workflows/actions-first.yml/runs?branch=devops%2Fdocker&event=push&head_sha=$CURRENT_SHA&per_page=1")
+
+                            printf '%s' "$CI_JSON" | python3 -c '
+import json
+import sys
+
+runs = json.load(sys.stdin)["workflow_runs"]
+
+if not runs:
+    print("No matching CI runs found", file=sys.stderr)
+    sys.exit(0)
+
+run = runs[0]
+
+print("CI Status:", run["status"], file=sys.stderr)
+print("CI Conclusion:", run["conclusion"], file=sys.stderr)
+
+if (
+    run["head_sha"] == sys.argv[1]
+    and run["status"] == "completed"
+    and run["conclusion"] == "success"
+):
+    print(run["head_sha"])
+else:
+    print("CI is not ready. Skipping deployment.", file=sys.stderr)
+' "$CURRENT_SHA"
+                        '''
+                    ).trim()
+
+                    if (env.TARGET_SHA) {
+
+                        echo "Approved commit: ${env.TARGET_SHA}"
+
+                    } else {
+
+                        echo 'No approved version to deploy'
+                    }
+                }
+            }
+        }
+
+        stage('Deploy with Helm') {
+
+            when {
+                expression {
+                    return env.TARGET_SHA?.trim()
+                }
+            }
+
+            steps {
+
+                withCredentials([
+                    file(
+                        credentialsId: 'eshop-helm-kubeconfig',
+                        variable: 'KUBECONFIG'
+                    )
+                ]) {
+
+                    sh '''
+                        set -eu
+
+                        if ! printf '%s' "$TARGET_SHA" |
+                            grep -Eq '^[0-9a-f]{40}$'; then
+
+                            echo "Invalid commit SHA"
+                            exit 1
+
+                        fi
+
+                        NEW_IMAGE="$IMAGE_REPO:$TARGET_SHA"
+
+                        UPGRADE_TIMEOUT=5m
+
+                        health_check() {
+
+                            for attempt in $(seq 1 10); do
+
+                                HTTP_CODE=$(curl -sS \
+                                    --max-time 5 \
+                                    -o /dev/null \
+                                    -w '%{http_code}' \
+                                    "$APP_URL/" || true)
+
+                                if [ "$HTTP_CODE" = "200" ]; then
+
+                                    echo "Application is healthy"
+                                    return 0
+
+                                fi
+
+                                echo "Health check attempt $attempt/10"
+
+                                sleep 3
+
+                            done
+
+                            return 1
+                        }
+
+                        echo "Checking current release"
+
+                        helm status "$RELEASE" -n "$NAMESPACE"
+
+                        kubectl rollout status \
+                            deployment/"$DEPLOYMENT" \
+                            -n "$NAMESPACE" \
+                            --timeout=60s
+
+                        OLD_REVISION=$(helm status "$RELEASE" \
+                            -n "$NAMESPACE" \
+                            -o json |
+                            python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')
+
+                        OLD_IMAGE=$(kubectl get deployment "$DEPLOYMENT" \
+                            -n "$NAMESPACE" \
+                            -o jsonpath='{.spec.template.spec.containers[?(@.name=="eshopweb")].image}')
+
+                        test -n "$OLD_IMAGE"
+
+                        echo "Previous revision: $OLD_REVISION"
+
+                        echo "Previous image: $OLD_IMAGE"
+
+                        if ! health_check; then
+
+                            echo "Current application is unhealthy"
+                            exit 1
+
+                        fi
+
+                        if [ "\${TEST_ROLLBACK:-false}" = "true" ]; then
+
+                            echo "Simulating deployment failure"
+
+                            NEW_IMAGE="$IMAGE_REPO:helm-rollback-test-$BUILD_NUMBER"
+
+                            UPGRADE_TIMEOUT=90s
+
+                        fi
+
+                        echo "Target image: $NEW_IMAGE"
+
+                        if [ "$OLD_IMAGE" = "$NEW_IMAGE" ]; then
+
+                            echo "Latest version already deployed"
+                            exit 0
+
+                        fi
+
+                        echo "Validating Helm Chart"
+
+                        helm lint "$CHART" \
+                            --set-string image.ref="$NEW_IMAGE"
+
+                        echo "Starting Helm Upgrade"
+
+                        if helm upgrade "$RELEASE" "$CHART" \
+                            -n "$NAMESPACE" \
+                            --reset-values \
+                            --set-string image.ref="$NEW_IMAGE" \
+                            --rollback-on-failure \
+                            --wait \
+                            --timeout "$UPGRADE_TIMEOUT"; then
+
+                            if [ "\${TEST_ROLLBACK:-false}" != "true" ] &&
+                                health_check; then
+
+                                echo "Deployment successful"
+
+                            else
+
+                                echo "Health check failed or unexpected test success"
+
+                                echo "Rolling back to revision $OLD_REVISION"
+
+                                helm rollback "$RELEASE" "$OLD_REVISION" \
+                                    -n "$NAMESPACE" \
+                                    --wait \
+                                    --timeout 5m
+
+                                health_check
+
+                                exit 1
+
+                            fi
+
+                        else
+
+                            echo "Helm upgrade failed"
+
+                            echo "Checking automatic rollback result"
+
+                            helm history "$RELEASE" -n "$NAMESPACE"
+
+                            CURRENT_IMAGE=$(kubectl get deployment "$DEPLOYMENT" \
+                                -n "$NAMESPACE" \
+                                -o jsonpath='{.spec.template.spec.containers[?(@.name=="eshopweb")].image}')
+
+                            if [ "$CURRENT_IMAGE" = "$OLD_IMAGE" ] &&
+                                kubectl rollout status deployment/"$DEPLOYMENT" \
+                                    -n "$NAMESPACE" --timeout=120s &&
+                                health_check; then
+
+                                echo "Previous application version is healthy"
+
+                            else
+
+                                echo "Manual intervention required"
+
+                            fi
+
+                            exit 1
+
+                        fi
+
+                        helm history "$RELEASE" -n "$NAMESPACE"
+
+                        kubectl get pods -n "$NAMESPACE" -o wide
+
+                        kubectl get svc -n "$NAMESPACE"
+                    '''
+                }
+            }
+        }
+    }
+}
