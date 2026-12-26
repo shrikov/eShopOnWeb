@@ -8,10 +8,10 @@ pipeline {
         disableConcurrentBuilds()
         buildDiscarder(logRotator(numToKeepStr: '30'))
     }
-    
+
     triggers {
-    cron('H/5 * * * *')
-    }	
+        cron('H/5 * * * *')
+    }
 
     parameters {
 
@@ -57,9 +57,9 @@ pipeline {
 
                             CURRENT_SHA=$(git rev-parse HEAD)
 
-                            CI_JSON=$(curl -fsS --max-time 30 \
-                                -H "Authorization: Bearer $GITHUB_API_TOKEN" \
-                                -H "Accept: application/vnd.github+json" \
+                            CI_JSON=$(curl -fsS --max-time 30 \\
+                                -H "Authorization: Bearer $GITHUB_API_TOKEN" \\
+                                -H "Accept: application/vnd.github+json" \\
                                 "https://api.github.com/repos/shrikov/eShopOnWeb/actions/workflows/actions-first.yml/runs?branch=devops%2Fdocker&event=push&head_sha=$CURRENT_SHA&per_page=1")
 
                             printf '%s' "$CI_JSON" | python3 -c '
@@ -131,7 +131,7 @@ else:
 
                         NEW_IMAGE="$IMAGE_REPO:$TARGET_SHA"
 
-			STATE_FILE="$HOME/.eshopweb-helm-last-attempt"
+                        STATE_FILE="$HOME/.eshopweb-helm-last-attempt"
 
                         UPGRADE_TIMEOUT=5m
 
@@ -139,10 +139,10 @@ else:
 
                             for attempt in $(seq 1 10); do
 
-                                HTTP_CODE=$(curl -sS \
-                                    --max-time 5 \
-                                    -o /dev/null \
-                                    -w '%{http_code}' \
+                                HTTP_CODE=$(curl -sS \\
+                                    --max-time 5 \\
+                                    -o /dev/null \\
+                                    -w '%{http_code}' \\
                                     "$APP_URL/" || true)
 
                                 if [ "$HTTP_CODE" = "200" ]; then
@@ -165,18 +165,18 @@ else:
 
                         helm status "$RELEASE" -n "$NAMESPACE"
 
-                        kubectl rollout status \
-                            deployment/"$DEPLOYMENT" \
-                            -n "$NAMESPACE" \
+                        kubectl rollout status \\
+                            deployment/"$DEPLOYMENT" \\
+                            -n "$NAMESPACE" \\
                             --timeout=60s
 
-                        OLD_REVISION=$(helm status "$RELEASE" \
-                            -n "$NAMESPACE" \
+                        OLD_REVISION=$(helm status "$RELEASE" \\
+                            -n "$NAMESPACE" \\
                             -o json |
                             python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')
 
-                        OLD_IMAGE=$(kubectl get deployment "$DEPLOYMENT" \
-                            -n "$NAMESPACE" \
+                        OLD_IMAGE=$(kubectl get deployment "$DEPLOYMENT" \\
+                            -n "$NAMESPACE" \\
                             -o jsonpath='{.spec.template.spec.containers[?(@.name=="eshopweb")].image}')
 
                         test -n "$OLD_IMAGE"
@@ -192,7 +192,7 @@ else:
 
                         fi
 
-                        if [ "\${TEST_ROLLBACK:-false}" = "true" ]; then
+                        if [ "${TEST_ROLLBACK:-false}" = "true" ]; then
 
                             echo "Simulating deployment failure"
 
@@ -211,55 +211,51 @@ else:
 
                         fi
 
+                        if [ "${TEST_ROLLBACK:-false}" != "true" ] &&
+                           [ -f "$STATE_FILE" ] &&
+                           [ "$(cat "$STATE_FILE")" = "$TARGET_SHA" ]; then
+
+                            echo "Previous deployment attempt requires review"
+                            echo "Skipping repeated deployment"
+                            exit 0
+
+                        fi
+
                         echo "Validating Helm Chart"
 
-                        helm lint "$CHART" \
+                        helm lint "$CHART" \\
                             --set-string image.ref="$NEW_IMAGE"
 
+                        if [ "${TEST_ROLLBACK:-false}" != "true" ]; then
+
+                            printf '%s\\n' "$TARGET_SHA" > "$STATE_FILE"
+
+                        fi
+
                         echo "Starting Helm Upgrade"
-			if [ "${TEST_ROLLBACK:-false}" != "true" ]; then
 
-  			  printf '%s\n' "$TARGET_SHA" > "$STATE_FILE"
-
-			fi	
-			
-			if [ "${TEST_ROLLBACK:-false}" != "true" ] &&
-  			 [ -f "$STATE_FILE" ] &&
-  			 [ "$(cat "$STATE_FILE")" = "$TARGET_SHA" ]; then
-
-   			 echo "Previous deployment attempt requires review"
- 		         echo "Skipping repeated deployment"
-
-			    exit 0
-
-			fi
-
-                        if helm upgrade "$RELEASE" "$CHART" \
-                            -n "$NAMESPACE" \
-                            --reset-values \
-                            --set-string image.ref="$NEW_IMAGE" \
-                            --rollback-on-failure \
-                            --wait \
+                        if helm upgrade "$RELEASE" "$CHART" \\
+                            -n "$NAMESPACE" \\
+                            --reset-values \\
+                            --set-string image.ref="$NEW_IMAGE" \\
+                            --rollback-on-failure \\
+                            --wait \\
                             --timeout "$UPGRADE_TIMEOUT"; then
 
-                            if [ "\${TEST_ROLLBACK:-false}" != "true" ] &&
+                            if [ "${TEST_ROLLBACK:-false}" != "true" ] &&
                                 health_check; then
 
                                 echo "Deployment successful"
-				if [ "${TEST_ROLLBACK:-false}" != "true" ]; then
-
-  				  rm -f "$STATE_FILE"
-
-				fi
+                                rm -f "$STATE_FILE"
                             else
 
                                 echo "Health check failed or unexpected test success"
 
                                 echo "Rolling back to revision $OLD_REVISION"
 
-                                helm rollback "$RELEASE" "$OLD_REVISION" \
-                                    -n "$NAMESPACE" \
-                                    --wait \
+                                helm rollback "$RELEASE" "$OLD_REVISION" \\
+                                    -n "$NAMESPACE" \\
+                                    --wait \\
                                     --timeout 5m
 
                                 health_check
@@ -276,12 +272,12 @@ else:
 
                             helm history "$RELEASE" -n "$NAMESPACE"
 
-                            CURRENT_IMAGE=$(kubectl get deployment "$DEPLOYMENT" \
-                                -n "$NAMESPACE" \
+                            CURRENT_IMAGE=$(kubectl get deployment "$DEPLOYMENT" \\
+                                -n "$NAMESPACE" \\
                                 -o jsonpath='{.spec.template.spec.containers[?(@.name=="eshopweb")].image}')
 
                             if [ "$CURRENT_IMAGE" = "$OLD_IMAGE" ] &&
-                                kubectl rollout status deployment/"$DEPLOYMENT" \
+                                kubectl rollout status deployment/"$DEPLOYMENT" \\
                                     -n "$NAMESPACE" --timeout=120s &&
                                 health_check; then
 
@@ -308,3 +304,4 @@ else:
         }
     }
 }
+
